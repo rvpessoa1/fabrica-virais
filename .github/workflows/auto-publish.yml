@@ -1,0 +1,140 @@
+name: Publicar Videos Virais na Nuvem (Auto-Publish)
+
+on:
+  workflow_run:
+    workflows: ["Gerar Video Viral na Nuvem (Fabrica Virais)"]
+    types:
+      - completed
+  schedule:
+    - cron: "45 11 * * *"
+    - cron: "45 16 * * *"
+    - cron: "45 21 * * *"
+  workflow_dispatch:
+    inputs:
+      max_videos:
+        description: "Quantidade maxima de videos novos por execucao"
+        required: false
+        default: "5"
+        type: string
+      platforms:
+        description: "Redes alvo (auto, ou youtube,instagram,tiktok)"
+        required: false
+        default: "auto"
+        type: string
+      youtube_mode:
+        description: "schedule (agendar nos proximos horarios livres) ou immediate"
+        required: false
+        default: "schedule"
+        type: choice
+        options:
+          - schedule
+          - immediate
+      youtube_slots:
+        description: "3 horarios diarios em BRT (HH:MM separados por virgula)"
+        required: false
+        default: "12:00,16:30,20:30"
+        type: string
+      youtube_privacy:
+        description: "Visibilidade caso youtube_mode=immediate (public, unlisted, private)"
+        required: false
+        default: "public"
+        type: choice
+        options:
+          - public
+          - unlisted
+          - private
+      tiktok_mode:
+        description: "inbox (rascunho sem auditoria) ou direct (app auditado)"
+        required: false
+        default: "inbox"
+        type: choice
+        options:
+          - inbox
+          - direct
+      min_run_number:
+        description: "Ignorar runs anteriores a este numero"
+        required: false
+        default: "1"
+        type: string
+      dry_run:
+        description: "Apenas simular sem postar nas redes"
+        required: false
+        default: false
+        type: boolean
+
+jobs:
+  publish-recent:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      actions: read
+
+    steps:
+      - name: Checkout do repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Instalar FFmpeg e requests
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          python -m pip install --upgrade pip
+          pip install requests pydantic
+
+      - name: Criticar SEO e publicar artefatos ainda pendentes
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          PYTHONUNBUFFERED: "1"
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+          IG_MEDIA_RELAY_REPO: ${{ secrets.IG_MEDIA_RELAY_REPO }}
+          IG_MEDIA_RELAY_TOKEN: ${{ secrets.IG_MEDIA_RELAY_TOKEN }}
+          TIKTOK_ACCESS_TOKEN: ${{ secrets.TIKTOK_ACCESS_TOKEN }}
+          TIKTOK_CLIENT_KEY: ${{ secrets.TIKTOK_CLIENT_KEY }}
+          TIKTOK_CLIENT_SECRET: ${{ secrets.TIKTOK_CLIENT_SECRET }}
+          TIKTOK_REFRESH_TOKEN: ${{ secrets.TIKTOK_REFRESH_TOKEN }}
+        run: |
+          DRY_FLAG=""
+          if [ "${{ inputs.dry_run }}" = "true" ]; then
+            DRY_FLAG="--dry-run"
+          fi
+          MAX_VIDEOS="${{ inputs.max_videos || '5' }}"
+          PLATFORMS="${{ inputs.platforms || 'auto' }}"
+          YT_MODE="${{ inputs.youtube_mode || 'schedule' }}"
+          YT_SLOTS="${{ inputs.youtube_slots || '12:00,16:30,20:30' }}"
+          YT_PRIVACY="${{ inputs.youtube_privacy || 'public' }}"
+          TT_MODE="${{ inputs.tiktok_mode || 'inbox' }}"
+          MIN_RUN="${{ inputs.min_run_number || '1' }}"
+          python -m src.agents.cloud_publisher \
+            --repo "${{ github.repository }}" \
+            --max-videos "$MAX_VIDEOS" \
+            --min-run-number "$MIN_RUN" \
+            --platforms "$PLATFORMS" \
+            --youtube-mode "$YT_MODE" \
+            --youtube-slots "$YT_SLOTS" \
+            --youtube-privacy "$YT_PRIVACY" \
+            --tiktok-mode "$TT_MODE" \
+            $DRY_FLAG
+
+      - name: Salvar historico de publicacoes
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          if ! git diff --quiet published_history.json; then
+            git add published_history.json
+            git commit -m "chore(ci): registra video viral publicado [skip ci]"
+            git pull --rebase origin main || true
+            git push origin main || echo "Push do historico de publicacao ignorado."
+          fi

@@ -1,0 +1,146 @@
+name: Gerar Video Viral na Nuvem (Fabrica Virais)
+
+on:
+  workflow_dispatch:
+    inputs:
+      topic:
+        description: "Tema viral especifico (deixe vazio se marcar auto_mine)"
+        required: false
+        default: ""
+        type: string
+      auto_mine:
+        description: "Minerar tendencia viral atual caso topic esteja vazio"
+        required: false
+        default: true
+        type: boolean
+      gemini_model:
+        description: "Modelo Gemini Free/Paid Tier"
+        required: false
+        default: "gemini-3.5-flash-lite"
+        type: string
+      voice_engine:
+        description: "Motor de voz (edge funciona direto na nuvem)"
+        required: false
+        default: "edge"
+        type: choice
+        options:
+          - edge
+          - kokoro
+          - piper
+  # Aguardando novo canal/pagina: com remaining=0 em generation_quota.json,
+  # os horarios abaixo pulam sem gastar minutos ate voce ativar a cota (ex.: 30).
+  # 08:15 BRT (11:15 UTC), 13:15 BRT (16:15 UTC) e 18:15 BRT (21:15 UTC)
+  schedule:
+    - cron: "15 11 * * *"
+    - cron: "15 16 * * *"
+    - cron: "15 21 * * *"
+
+jobs:
+  build-video:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout do repositorio
+        uses: actions/checkout@v4
+
+      - name: Verificar cota do novo canal (generation_quota.json)
+        id: quota
+        shell: bash
+        run: |
+          SKIP="false"
+          if [ "${{ github.event_name }}" = "schedule" ] && [ -f generation_quota.json ]; then
+            REM=$(python3 -c 'import json; d=json.load(open("generation_quota.json", encoding="utf-8")); print(int(d.get("remaining", 0)))')
+            echo "Cota restante de agendamento: $REM"
+            if [ "$REM" -le 0 ]; then
+              SKIP="true"
+              echo "Fluxo em espera (remaining=0). Altere generation_quota.json para iniciar o piloto automatico."
+            fi
+          fi
+          echo "skip=$SKIP" >> "$GITHUB_OUTPUT"
+
+      - name: Configurar Python 3.12
+        if: steps.quota.outputs.skip != 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Configurar Node.js 22
+        if: steps.quota.outputs.skip != 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: video-engine/package-lock.json
+
+      - name: Instalar FFmpeg e bibliotecas do Chrome (Remotion)
+        if: steps.quota.outputs.skip != 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg libnss3 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1
+          sudo apt-get install -y libasound2t64 || sudo apt-get install -y libasound2
+
+      - name: Instalar dependencias Python
+        if: steps.quota.outputs.skip != 'true'
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Instalar dependencias Remotion e navegador headless
+        if: steps.quota.outputs.skip != 'true'
+        working-directory: video-engine
+        run: |
+          npm ci
+          npx remotion browser ensure
+
+      - name: Validar contratos do pipeline
+        if: steps.quota.outputs.skip != 'true'
+        run: python -m pytest -q
+
+      - name: Gerar video viral completo na nuvem
+        if: steps.quota.outputs.skip != 'true'
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          PYTHONUNBUFFERED: "1"
+          SCHED_CRON: ${{ github.event.schedule }}
+        run: |
+          MODEL="${{ inputs.gemini_model || 'gemini-3.5-flash-lite' }}"
+          VOICE="${{ inputs.voice_engine || 'edge' }}"
+          PICK_IDX=0
+          case "$SCHED_CRON" in
+            "15 11 * * *") PICK_IDX=0 ;;
+            "15 16 * * *") PICK_IDX=1 ;;
+            "15 21 * * *") PICK_IDX=2 ;;
+          esac
+          if [ -n "${{ inputs.topic }}" ]; then
+            python -m src.pipeline --llm gemini --model "$MODEL" --voice-engine "$VOICE" --topic "${{ inputs.topic }}"
+          else
+            python -m src.pipeline --llm gemini --model "$MODEL" --voice-engine "$VOICE" --auto --pick-index "$PICK_IDX"
+          fi
+
+      - name: Publicar MP4, capa e SEO revisado nos Artifacts
+        if: always() && steps.quota.outputs.skip != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: video-fabrica-virais-${{ github.run_number }}
+          path: |
+            jobs/*/output/
+            jobs/*/publish_package/
+            jobs/*/script_plan.json
+          retention-days: 14
+
+      - name: Registrar tema e atualizar cota
+        if: success() && steps.quota.outputs.skip != 'true'
+        run: |
+          python -c 'import json; from pathlib import Path; p=Path("generation_quota.json"); d=json.loads(p.read_text(encoding="utf-8")) if p.exists() else {"target_total":30,"remaining":0,"generated":0}; d["remaining"]=max(0,int(d.get("remaining",0))-1); d["generated"]=int(d.get("generated",0))+1; p.write_text(json.dumps(d,indent=2)+"\n",encoding="utf-8")'
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          if ! git diff --quiet topic_history.json generation_quota.json; then
+            git add topic_history.json generation_quota.json
+            git commit -m "chore(ci): registra tema viral e cota [skip ci]"
+            git pull --rebase origin main || true
+            git push origin main || echo "Push do historico opcional ignorado."
+          fi

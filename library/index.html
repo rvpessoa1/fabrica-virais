@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Biblioteca Visual — Arquitetura Animada</title>
+  <style>
+    :root { --bg:#0d1017; --card:#151b26; --accent:#e53935; --text:#f8fafc; --muted:#94a3b8; }
+    body { margin:0; font-family: system-ui, -apple-system, sans-serif; background:var(--bg); color:var(--text); padding:32px; }
+    h1 { margin:0 0 6px; font-size:28px; }
+    p.sub { color:var(--muted); margin:0 0 28px; }
+    .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:18px; }
+    .card { background:var(--card); border:1px solid rgba(255,255,255,0.12); border-radius:12px; padding:18px; }
+    .card h2 { margin:0 0 12px; font-size:17px; color:#fff; border-left:4px solid var(--accent); padding-left:10px; }
+    .pill { display:inline-block; background:#0f172a; border:1px solid rgba(255,255,255,0.16); padding:4px 10px; border-radius:999px; font-size:13px; margin:4px 4px 0 0; font-family:monospace; }
+    ul { margin:0; padding-left:18px; color:var(--muted); font-size:14px; line-height:1.6; }
+    li strong { color:#fff; }
+  </style>
+</head>
+<body>
+  <h1>Biblioteca Visual — Canal de Arquitetura Animada</h1>
+  <p class="sub">Style Bible &amp; Catálogo reutilizável pelo Agente Roteirista e pelo Motor Remotion (zero tokens extras de criação).</p>
+  <div id="app" class="grid">Carregando catálogo...</div>
+  <script>
+    fetch('./catalog.json').then(r => r.json()).then(data => {
+      const el = document.getElementById('app');
+      el.innerHTML = `
+        <div class="card">
+          <h2>Padrão (Style Bible)</h2>
+          <ul>
+            <li><strong>Resolução:</strong> ${data.styleBible.resolution} @ ${data.styleBible.fps}fps</li>
+            <li><strong>Ritmo de Cortes:</strong> ${data.styleBible.targetCutDurationSec[0]}s a ${data.styleBible.targetCutDurationSec[1]}s por take</li>
+            <li><strong>Personagem:</strong> ${data.styleBible.characterStyle}</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h2>Bonequinhos (Papéis &amp; Poses)</h2>
+          <div>${data.roles.map(r => `<span class="pill">${r}</span>`).join('')}</div>
+          <div style="margin-top:10px">${data.poses.map(p => `<span class="pill">${p}</span>`).join('')}</div>
+        </div>
+        <div class="card">
+          <h2>Expressões Caligráficas (${data.expressions.length})</h2>
+          <div>${data.expressions.map(e => `<span class="pill">${e}</span>`).join('')}</div>
+        </div>
+        <div class="card">
+          <h2>Desenhos Arquitetônicos ao Vivo</h2>
+          <ul>${data.drawings.map(d => `<li><strong>${d.id}:</strong> ${d.desc}</li>`).join('')}</ul>
+        </div>
+        <div class="card">
+          <h2>Curvas de Animação (Speed Graph)</h2>
+          <ul>${data.curves.map(c => `<li><strong>${c.id}:</strong> ${c.desc}</li>`).join('')}</ul>
+        </div>
+        <div class="card">
+          <h2>Cenários 2.5D</h2>
+          <div>${data.stages.map(s => `<span class="pill">${s}</span>`).join('')}</div>
+        </div>
+      `;
+    });
+  </script>
+</body>
+</html>

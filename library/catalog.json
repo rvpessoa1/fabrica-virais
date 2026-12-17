@@ -1,0 +1,43 @@
+{
+  "name": "Biblioteca Visual — Arquitetura Animada (Estilo Bonequinhos + Plantas)",
+  "version": "1.0.0",
+  "styleBible": {
+    "resolution": "1080x1920",
+    "fps": 30,
+    "targetCutDurationSec": [1.2, 2.5],
+    "characterStyle": "Bonequinho 2D com cabeca circular creme (#FFFDF5), contorno preto espesso, membros rubber-hose curvos e sombra de contato em cenarios 2.5D."
+  },
+  "curves": [
+    {"id": "freio_longo", "desc": "Arranque rapido com desaceleracao longa e suave"},
+    {"id": "pico", "desc": "Entrada explosiva e assentamento firme"},
+    {"id": "pico_suave", "desc": "Entrada rapida suave"},
+    {"id": "arranque_tardio", "desc": "Antecipacao lenta seguida de estalo rapido"},
+    {"id": "geo_all_day", "desc": "Curva geometrica simetrica"},
+    {"id": "overshoot", "desc": "Ultrapassa levemente e volta (ideal para pop de objetos/pilares)"},
+    {"id": "elastico", "desc": "Mola elastica para reacoes"},
+    {"id": "linear", "desc": "Movimento constante para panoramica de camera"}
+  ],
+  "roles": ["arquiteto", "engenheiro", "construtor", "chefe"],
+  "expressions": [
+    "neutral", "happy_open", "happy_closed", "happy_ecstatic",
+    "shocked", "angry_shout", "angry_wince", "nervous_sweat",
+    "focused", "cool_shades", "thinking", "blink", "worried"
+  ],
+  "poses": [
+    "idle", "walk", "point_board", "build_hammer",
+    "lift_pillar", "shocked_jump", "thinking", "celebrate", "sip_coffee"
+  ],
+  "drawings": [
+    {"id": "floor_plan", "desc": "Planta baixa desenhada ao vivo com paredes, porta e quantidade exata de pilares"},
+    {"id": "dome_layers", "desc": "Corte de cupula com oculo central, camadas de densidade e setas de carga"},
+    {"id": "arch_load", "desc": "Arco estrutural com pedra-chave e fluxo de carga"},
+    {"id": "flying_buttress", "desc": "Nave gotica com empuxo lateral e arcobotantes externos"},
+    {"id": "skyscraper_damper", "desc": "Arranha-ceu balancando no vento com amortecedor de massa"},
+    {"id": "aqueduct_slope", "desc": "Aqueduto em arcos com fluxo de agua continuo"},
+    {"id": "construction_blocks", "desc": "Blocos de alvenaria empilhados em sequencia"},
+    {"id": "rooftop_garden", "desc": "Fachada Art Deco com telhado verde e arvores brotando no terraco"},
+    {"id": "helipad_structure", "desc": "Laje reforcada de cobertura com heliponto e setas de carga nos pilares"},
+    {"id": "custom_svg", "desc": "Diagrama vetorial livre gerado sob demanda pelo Agente Animador SVG"}
+  ],
+  "stages": ["blueprint_studio", "construction_site", "roman_site", "gothic_cathedral"]
+}

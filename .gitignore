@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+jobs/
+models/
+video-engine/node_modules/
+video-engine/out/
+video-engine/public/jobs/
+*.mp4
+*.wav

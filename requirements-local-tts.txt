@@ -1,0 +1,5 @@
+# Dependencias opcionais apenas para voz 100% offline local (Kokoro / Piper)
+-r requirements.txt
+kokoro-onnx>=0.6.1
+espeakng-loader>=0.2.4
+piper-tts>=1.2.0
