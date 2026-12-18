@@ -303,6 +303,40 @@ def _refresh_youtube_access_token(client_id: str, client_secret: str, refresh_to
     return str(token)
 
 
+def verify_youtube_channel(access_token: str, expected_channel_id: str) -> tuple[str, str]:
+    """Confirma que o token OAuth pertence ao `expected_channel_id` antes do upload."""
+    expected = expected_channel_id.strip()
+    if not expected:
+        return "", ""
+
+    resp = requests.get(
+        "https://www.googleapis.com/youtube/v3/channels",
+        params={"part": "id,snippet", "mine": "true"},
+        headers={"Authorization": f"Bearer {access_token}"},
+        timeout=30,
+    )
+    if resp.status_code in (401, 403):
+        raise CloudPublishError(
+            "Token OAuth do YouTube sem permissão de leitura do canal (youtube.readonly). "
+            "Reautorize no OAuth Playground marcando youtube.upload + youtube.readonly."
+        )
+    resp.raise_for_status()
+
+    items = resp.json().get("items") or []
+    if not items:
+        raise CloudPublishError("Nenhum canal encontrado para o token OAuth do YouTube.")
+
+    channel = items[0]
+    actual_id = str(channel.get("id") or "").strip()
+    title = str((channel.get("snippet") or {}).get("title") or "").strip()
+    if actual_id != expected:
+        raise CloudPublishError(
+            f"Canal YouTube incorreto: token autenticado em '{title}' ({actual_id}), "
+            f"esperado '{expected}'. Reautorize o YOUTUBE_REFRESH_TOKEN no canal certo."
+        )
+    return actual_id, title
+
+
 def publish_youtube_short(
     pkg: ArtifactPackage,
     client_id: str,
@@ -311,9 +345,18 @@ def publish_youtube_short(
     privacy_status: str = "public",
     publish_at_iso: str | None = None,
     category_id: str = "27",
+    expected_channel_id: str | None = None,
 ) -> str:
     """Envia Short para o YouTube via Data API v3 (upload resumível) e retorna o `video_id`."""
     access_token = _refresh_youtube_access_token(client_id, client_secret, refresh_token)
+    target_channel = (
+        expected_channel_id
+        if expected_channel_id is not None
+        else os.environ.get("YOUTUBE_CHANNEL_ID", "")
+    ).strip()
+    if target_channel:
+        ch_id, ch_title = verify_youtube_channel(access_token, target_channel)
+        print(f"[AutoPublish] Canal YouTube verificado: {ch_title} ({ch_id})")
     file_size = pkg.video_path.stat().st_size
 
     status_body: dict[str, Any] = {
@@ -671,6 +714,7 @@ def run_cloud_publisher(
     youtube_mode: str = "schedule",
     youtube_privacy: str = "public",
     youtube_slots: str = DEFAULT_YOUTUBE_SLOTS_BRT,
+    youtube_channel_id: str | None = None,
     tiktok_mode: str = "inbox",
     tiktok_privacy: str = "SELF_ONLY",
     history_path: Path = PUBLISHED_HISTORY_PATH,
@@ -680,6 +724,22 @@ def run_cloud_publisher(
     if not active:
         print("[AutoPublish] Nenhuma plataforma configurada nos Secrets; nada a fazer.")
         return {"processed": 0, "active_platforms": []}
+
+    expected_yt_channel = (
+        youtube_channel_id
+        if youtube_channel_id is not None
+        else os.environ.get("YOUTUBE_CHANNEL_ID", "")
+    ).strip()
+    verified_yt: dict[str, str] | None = None
+    if dry_run and "youtube" in active and expected_yt_channel:
+        access_token = _refresh_youtube_access_token(
+            os.environ["YOUTUBE_CLIENT_ID"],
+            os.environ["YOUTUBE_CLIENT_SECRET"],
+            os.environ["YOUTUBE_REFRESH_TOKEN"],
+        )
+        ch_id, ch_title = verify_youtube_channel(access_token, expected_yt_channel)
+        verified_yt = {"id": ch_id, "title": ch_title}
+        print(f"[DRY-RUN] Canal YouTube verificado: {ch_title} ({ch_id})")
 
     history = load_published_history(history_path)
     recorded_slugs = set(history.get("slugs", []))
@@ -747,6 +807,7 @@ def run_cloud_publisher(
                                 refresh_token=os.environ["YOUTUBE_REFRESH_TOKEN"],
                                 privacy_status=youtube_privacy,
                                 publish_at_iso=planned_yt_slot,
+                                expected_channel_id=expected_yt_channel or None,
                             )
                             yt_record: dict[str, Any] = {
                                 "id": vid_id,
@@ -817,7 +878,10 @@ def run_cloud_publisher(
                     }
                 )
 
-    return {"processed": processed, "active_platforms": active, "results": results}
+    summary_out: dict[str, Any] = {"processed": processed, "active_platforms": active, "results": results}
+    if verified_yt is not None:
+        summary_out["youtube_channel"] = verified_yt
+    return summary_out
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -830,6 +894,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--youtube-mode", choices=["schedule", "immediate"], default="schedule")
     parser.add_argument("--youtube-slots", type=str, default=DEFAULT_YOUTUBE_SLOTS_BRT)
     parser.add_argument("--youtube-privacy", choices=["public", "unlisted", "private"], default="public")
+    parser.add_argument("--youtube-channel-id", type=str, default=os.environ.get("YOUTUBE_CHANNEL_ID", ""))
     parser.add_argument("--tiktok-mode", choices=["inbox", "direct"], default="inbox")
     parser.add_argument("--tiktok-privacy", default="SELF_ONLY")
     parser.add_argument("--dry-run", action="store_true")
@@ -861,6 +926,7 @@ def main(argv: list[str] | None = None) -> int:
         youtube_mode=args.youtube_mode,
         youtube_privacy=args.youtube_privacy,
         youtube_slots=args.youtube_slots,
+        youtube_channel_id=args.youtube_channel_id,
         tiktok_mode=args.tiktok_mode,
         tiktok_privacy=args.tiktok_privacy,
     )

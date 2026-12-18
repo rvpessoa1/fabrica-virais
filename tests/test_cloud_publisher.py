@@ -164,3 +164,81 @@ def test_next_youtube_publish_at_iso_picks_free_brt_slot() -> None:
 def test_resolve_instagram_graph_base_handles_both_token_types() -> None:
     assert cp.resolve_instagram_graph_base("IGAAJ123abc") == "https://graph.instagram.com"
     assert cp.resolve_instagram_graph_base("EAAB123abc") == "https://graph.facebook.com"
+
+
+def test_publish_youtube_short_blocks_wrong_channel_before_upload(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    video_path = tmp_path / "reel.mp4"
+    video_path.write_bytes(b"mp4-bytes")
+    pkg = cp.ArtifactPackage(
+        artifact_id=1,
+        artifact_name="video-1",
+        run_number=21,
+        slug="tema-1",
+        created_at="2026-12-17T00:00:00Z",
+        video_path=video_path,
+        cover_path=None,
+        youtube_title="Titulo",
+        youtube_description="Descricao",
+        instagram_caption="",
+        tiktok_caption="",
+    )
+
+    monkeypatch.setattr(cp, "_refresh_youtube_access_token", lambda *a: "acc_tok")
+
+    def fake_get(url: str, **kwargs):
+        resp = MagicMock()
+        resp.status_code = 200
+        resp.raise_for_status = MagicMock()
+        resp.json.return_value = {
+            "items": [{"id": "UC_CANAL_ERRADO", "snippet": {"title": "Canal Pessoal"}}]
+        }
+        return resp
+
+    post_called = False
+
+    def fail_if_upload_called(*args, **kwargs):
+        nonlocal post_called
+        post_called = True
+        raise AssertionError("videos.insert não deveria ser chamado para canal errado")
+
+    monkeypatch.setattr(cp.requests, "get", fake_get)
+    monkeypatch.setattr(cp.requests, "post", fail_if_upload_called)
+
+    with pytest.raises(cp.CloudPublishError, match="UC_DESTINO"):
+        cp.publish_youtube_short(
+            pkg=pkg,
+            client_id="cid",
+            client_secret="csec",
+            refresh_token="rtok",
+            expected_channel_id="UC_DESTINO",
+        )
+    assert post_called is False
+
+
+def test_verify_youtube_channel_accepts_expected_and_rejects_missing_scope(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def fake_get_ok(url: str, **kwargs):
+        resp = MagicMock()
+        resp.status_code = 200
+        resp.raise_for_status = MagicMock()
+        resp.json.return_value = {
+            "items": [{"id": "UC_DESTINO", "snippet": {"title": "Canal Certo"}}]
+        }
+        return resp
+
+    monkeypatch.setattr(cp.requests, "get", fake_get_ok)
+    ch_id, title = cp.verify_youtube_channel("acc_tok", "UC_DESTINO")
+    assert ch_id == "UC_DESTINO"
+    assert title == "Canal Certo"
+
+    def fake_get_403(url: str, **kwargs):
+        resp = MagicMock()
+        resp.status_code = 403
+        return resp
+
+    monkeypatch.setattr(cp.requests, "get", fake_get_403)
+    with pytest.raises(cp.CloudPublishError, match="youtube.readonly"):
+        cp.verify_youtube_channel("acc_tok", "UC_DESTINO")

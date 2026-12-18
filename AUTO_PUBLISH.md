@@ -12,15 +12,16 @@ Secrets necessários:
 - `YOUTUBE_CLIENT_ID`
 - `YOUTUBE_CLIENT_SECRET`
 - `YOUTUBE_REFRESH_TOKEN`
+- `YOUTUBE_CHANNEL_ID` (ID `UC...` do canal novo; trava o upload para nunca publicar em outro canal da mesma conta Google)
 
 Passo a passo:
 1. No [Google Cloud Console](https://console.cloud.google.com/), crie/abra um projeto e ative a **YouTube Data API v3**.
 2. Em **APIs e serviços → Credenciais → Criar credenciais → ID do cliente OAuth** (tipo *Aplicativo da Web*), adicione `https://developers.google.com/oauthplayground` como URI de redirecionamento autorizada.
 3. Abra o [OAuth 2.0 Playground](https://developers.google.com/oauthplayground/):
    - Clique na engrenagem (canto superior direito) e marque **Use your own OAuth credentials** (cole `Client ID` e `Client secret`).
-   - Selecione o escopo `https://www.googleapis.com/auth/youtube.upload` -> **Authorize APIs** -> entre na conta Google do canal `@curiosidadesarq`.
+   - Selecione **os dois escopos**: `https://www.googleapis.com/auth/youtube.upload` e `https://www.googleapis.com/auth/youtube.readonly` -> **Authorize APIs** -> entre na conta Google e selecione explicitamente o canal novo desejado na lista de canais.
    - Clique em **Exchange authorization code for tokens** e copie o **`Refresh token`**.
-4. Cadastre os 3 Secrets no GitHub.
+4. Cadastre os Secrets no GitHub (`YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET`, `YOUTUBE_REFRESH_TOKEN`, `YOUTUBE_CHANNEL_ID`).
 
 ---
 
